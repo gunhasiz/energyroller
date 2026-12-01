@@ -143,10 +143,12 @@ class _RollerScreenState extends State<RollerScreen> {
       appBar: AppBar(
         title: const Text(''),
         actions: [
-          Chip(
-            avatar: const Icon(Icons.storage, size: 18),
-            label: Text('W bazie: $_totalInDb'),
-          ),
+          if (isAuthenticated) ...[
+            Chip(
+              avatar: const Icon(Icons.storage, size: 18),
+              label: Text('W bazie: $_totalInDb'),
+            )
+          ],
           const SizedBox(width: 4),
           IconButton(
             onPressed: widget.onToggleTheme,
