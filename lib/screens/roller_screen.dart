@@ -1,12 +1,14 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../config/app_version.dart';
 import '../models/energy_drink.dart';
+import '../models/leaderboard_tier.dart';
 import '../services/api_service.dart';
 import '../widgets/add_drink_dialog.dart';
 import '../widgets/drink_card.dart';
 import '../widgets/login_dialog.dart';
+import '../widgets/add_leaderboard_dialog.dart';
+import 'leaderboard_screen.dart';
 
 class RollerScreen extends StatefulWidget {
   final VoidCallback onToggleTheme;
@@ -19,9 +21,11 @@ class RollerScreen extends StatefulWidget {
 
 class _RollerScreenState extends State<RollerScreen> {
   final _apiService = DrinkApiService();
+  final Map<int, String> _assignedTierNames = {};
 
   List<EnergyDrink> _rolledDrinks = const [];
   int _totalInDb = 0;
+  int _rollableInDb = 0;
   bool _hasRolled = false;
   bool _isRolling = false;
   String? _userErrorMessage;
@@ -44,7 +48,10 @@ class _RollerScreenState extends State<RollerScreen> {
 
       if (!mounted) return;
 
-      setState(() => _totalInDb = allDrinks.length);
+      setState(() {
+        _totalInDb = allDrinks.length;
+        _rollableInDb = allDrinks.where((d) => !d.isOnLeaderboard).length;
+      });
     } catch (e) {
       debugPrint('Failed to fetch drink count: $e');
 
@@ -60,6 +67,7 @@ class _RollerScreenState extends State<RollerScreen> {
     setState(() {
       _isRolling = true;
       _userErrorMessage = null;
+      _assignedTierNames.clear();
     });
 
     try {
@@ -83,6 +91,63 @@ class _RollerScreenState extends State<RollerScreen> {
       if (mounted) {
         setState(() => _isRolling = false);
       }
+    }
+  }
+
+  Future<void> _openLeaderboard() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LeaderboardScreen(apiService: _apiService),
+      ),
+    );
+    if (!mounted) return;
+    await _refreshDrinkCount();
+  }
+
+  Future<void> _openAssignLeaderboardDialog(EnergyDrink drink) async {
+    if (drink.id == null) return;
+
+    final assignedTier = await showDialog<LeaderboardTier>(
+      context: context,
+      builder: (_) => AssignLeaderboardDialog(
+        apiService: _apiService,
+        drink: drink,
+      ),
+    );
+
+    if (!mounted) return;
+
+    if (assignedTier != null) {
+      setState(() {
+        _assignedTierNames[drink.id!] = assignedTier.name;
+        _rolledDrinks = _rolledDrinks.map((item) {
+          if (item.id != drink.id) return item;
+          return EnergyDrink(
+            id: item.id,
+            name: item.name,
+            brand: item.brand,
+            flavor: item.flavor,
+            caffeineMg: item.caffeineMg,
+            volume: item.volume,
+            isOnLeaderboard: true,
+            leaderboardTierId: assignedTier.id,
+            leaderboardOrder: item.leaderboardOrder,
+            createdAt: item.createdAt,
+          );
+        }).toList();
+      });
+
+      await _refreshDrinkCount();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Dodano ${drink.brand} ${drink.name} do klasyfikacji ${assignedTier.name}',
+          ),
+        ),
+      );
+    } else if (!_apiService.isAuthenticated) {
+      setState(() {});
     }
   }
 
@@ -141,32 +206,42 @@ class _RollerScreenState extends State<RollerScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          onPressed: widget.onToggleTheme,
+          tooltip: isDarkMode
+              ? 'Przełącz na jasny motyw'
+              : 'Przełącz na ciemny motyw',
+          icon: Icon(
+            isDarkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+          ),
+        ),
         title: const Text(''),
         actions: [
           if (isAuthenticated) ...[
             Chip(
               avatar: const Icon(Icons.storage, size: 18),
               label: Text('W bazie: $_totalInDb'),
-            )
-          ],
-          const SizedBox(width: 4),
-          IconButton(
-            onPressed: widget.onToggleTheme,
-            tooltip: isDarkMode
-                ? 'Przełącz na jasny motyw'
-                : 'Przełącz na ciemny motyw',
-            icon: Icon(
-              isDarkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
             ),
+            const SizedBox(width: 4),
+            Chip(
+              avatar: const Icon(Icons.storage, size: 18),
+              label: Text('Do losowania: $_rollableInDb / $_totalInDb'),
+            ),
+            const SizedBox(width: 8),
+          ],
+          OutlinedButton.icon(
+            onPressed: _openLeaderboard,
+            icon: const Icon(Icons.leaderboard_outlined),
+            label: const Text('Leaderboard'),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
           if (isAuthenticated) ...[
             FilledButton.tonalIcon(
               onPressed: _openAddDrinkDialog,
               icon: const Icon(Icons.add),
               label: const Text('Dodaj'),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 4),
             TextButton.icon(
               onPressed: _logout,
               icon: const Icon(Icons.logout),
@@ -266,10 +341,13 @@ class _RollerScreenState extends State<RollerScreen> {
             child: CircularProgressIndicator(),
           ),
         ] else if (_rolledDrinks.isEmpty) ...[
-          const Card(
+          Card(
             child: Padding(
               padding: EdgeInsets.all(24),
-              child: Text('Baza jest pusta.', textAlign: TextAlign.center),
+              child: Text(
+                _totalInDb == 0 ? 'Baza jest pusta.' : 'Brak napojów do wylosowania. Wszystkie są już na leaderboardzie.',
+                textAlign: TextAlign.center,
+              ),
             ),
           ),
         ] else ...[
@@ -284,9 +362,17 @@ class _RollerScreenState extends State<RollerScreen> {
             runAlignment: WrapAlignment.center,
             spacing: 16,
             runSpacing: 16,
-            children: _rolledDrinks
-                .map((drink) => DrinkCard(drink: drink))
-                .toList(),
+            children: _rolledDrinks.map((drink) {
+              final canAssign = drink.id != null;
+              return DrinkCard(
+                drink: drink,
+                assignedTierName:
+                    drink.id != null ? _assignedTierNames[drink.id!] : null,
+                onAddToLeaderboard: canAssign
+                    ? () => _openAssignLeaderboardDialog(drink)
+                    : null,
+              );
+            }).toList(),
           ),
         ],
         const SizedBox(height: 28),
@@ -316,16 +402,14 @@ class _RollerScreenState extends State<RollerScreen> {
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.8),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: theme.colorScheme.outlineVariant,
-        ),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
       ),
       child: Text(
         'v${AppVersion.full}',
         style: theme.textTheme.labelSmall?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,
           fontFamily: 'monospace',
-          fontSize: 13
+          fontSize: 13,
         ),
       ),
     );

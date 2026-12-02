@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/energy_drink.dart';
+import '../models/leaderboard_tier.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -53,6 +54,7 @@ class DrinkApiService {
   Future<void> logout() async {
     final token = _authToken;
     _authToken = null;
+    
     if (token == null) return;
 
     try {
@@ -94,6 +96,59 @@ class DrinkApiService {
     }
 
     if (response.statusCode != 201) {
+      throw ApiException(
+        _extractErrorMessage(response),
+        statusCode: response.statusCode,
+      );
+    }
+  }
+
+  Future<List<LeaderboardTier>> fetchLeaderboard() async {
+    final response = await _client.get(Uri.parse('$_apiRoot/leaderboard'));
+
+    if (response.statusCode != 200) {
+      throw ApiException(
+        _extractErrorMessage(response),
+        statusCode: response.statusCode,
+      );
+    }
+
+    final decoded =
+        jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
+
+    return decoded
+        .map((item) => LeaderboardTier.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> updateLeaderboardStatus({
+    required int drinkId,
+    required bool isOnLeaderboard,
+    int? tierId,
+  }) async {
+    final headers = <String, String>{
+      'Content-Type': 'application/json; charset=utf-8',
+      if (_authToken != null) 'Authorization': 'Bearer $_authToken',
+    };
+
+    final response = await _client.patch(
+      Uri.parse('$_drinksUrl/$drinkId/leaderboard'),
+      headers: headers,
+      body: jsonEncode({
+        'is_on_leaderboard': isOnLeaderboard,
+        'leaderboard_tier_id': tierId,
+      }),
+    );
+
+    if (response.statusCode == 401) {
+      _authToken = null;
+      throw const ApiException(
+        'Sesja wygasła. Zaloguj się ponownie.',
+        statusCode: 401,
+      );
+    }
+
+    if (response.statusCode != 200) {
       throw ApiException(
         _extractErrorMessage(response),
         statusCode: response.statusCode,

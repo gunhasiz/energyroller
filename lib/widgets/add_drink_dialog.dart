@@ -62,7 +62,7 @@ class _AddDrinkDialogState extends State<AddDrinkDialog> {
     final newDrink = EnergyDrink(
       brand: _brandCtrl.text.trim(),
       name: _nameCtrl.text.trim(),
-      flavour: _flavourCtrl.text.trim(),
+      flavor: _flavourCtrl.text.trim(),
       caffeineMg: int.tryParse(_caffeineCtrl.text.trim()) ?? 80,
       volume: int.tryParse(_volumeCtrl.text.trim()) ?? 250,
     );
@@ -426,8 +426,8 @@ class _AddDrinkDialogState extends State<AddDrinkDialog> {
                   itemBuilder: (context, index) {
                     final drink = result.drinks[index];
                     final flavourPart =
-                        (drink.flavour != null && drink.flavour!.isNotEmpty)
-                            ? ' (${drink.flavour})'
+                        (drink.flavor != null && drink.flavor!.isNotEmpty)
+                            ? ' (${drink.flavor})'
                             : '';
                     return ListTile(
                       dense: true,

@@ -86,7 +86,7 @@ class CsvParser {
         EnergyDrink(
           brand: brand,
           name: name,
-          flavour: flavor.isNotEmpty ? flavor : null,
+          flavor: flavor.isNotEmpty ? flavor : null,
           caffeineMg: caffeine,
           volume: volume,
         ),

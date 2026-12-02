@@ -17,6 +17,7 @@ class LeaderboardTier {
 
   factory LeaderboardTier.fromJson(Map<String, dynamic> json) {
     final rawDrinks = json['drinks'] as List<dynamic>? ?? const [];
+
     return LeaderboardTier(
       id: (json['id'] as num).toInt(),
       name: json['name'] as String? ?? '',
